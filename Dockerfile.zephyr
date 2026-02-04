@@ -21,3 +21,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     file \
     make \
     && rm -rf /var/lib/apt/lists/*
+
+ENV ZEPHYR_SDK_INSTALL_DIR=/opt/zephyr-sdk
+ENV ZEPHYR_TOOLCHAIN_VARIANT=zephyr
+
+RUN set -eux; \
+    mkdir -p /opt; \
+    wget -q https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v${ZEPHYR_SDK_VERSION}/zephyr-sdk-${ZEPHYR_SDK_VERSION}_linux-x86_64.tar.xz; \
+    tar -C /opt -xf zephyr-sdk-${ZEPHYR_SDK_VERSION}_linux-x86_64.tar.xz; \
+    mv /opt/zephyr-sdk-${ZEPHYR_SDK_VERSION} ${ZEPHYR_SDK_INSTALL_DIR}; \
+    rm zephyr-sdk-${ZEPHYR_SDK_VERSION}_linux-x86_64.tar.xz; \
+    ${ZEPHYR_SDK_INSTALL_DIR}/setup.sh -t all -h -c
