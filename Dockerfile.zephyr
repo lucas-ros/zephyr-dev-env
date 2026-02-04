@@ -32,3 +32,5 @@ RUN set -eux; \
     mv /opt/zephyr-sdk-${ZEPHYR_SDK_VERSION} ${ZEPHYR_SDK_INSTALL_DIR}; \
     rm zephyr-sdk-${ZEPHYR_SDK_VERSION}_linux-x86_64.tar.xz; \
     ${ZEPHYR_SDK_INSTALL_DIR}/setup.sh -t all -h -c
+
+RUN pip3 install --no-cache-dir west
