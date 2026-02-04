@@ -34,3 +34,6 @@ RUN set -eux; \
     ${ZEPHYR_SDK_INSTALL_DIR}/setup.sh -t all -h -c
 
 RUN pip3 install --no-cache-dir west
+
+ENV CCACHE_DIR=/ccache
+ENV PATH="/usr/lib/ccache:${PATH}"
