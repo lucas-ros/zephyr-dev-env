@@ -2,15 +2,75 @@
 set -euo pipefail
 
 WS="${1:-$(pwd)}"
+IMAGE="zephyr-env"
+
+# Pegue o GID do grupo que dá acesso ao serial no HOST (geralmente dialout)
+DIALOUT_GID="$(
+  getent group dialout | awk -F: '{print $3}' || true
+)"
+
+# Fallback: se por algum motivo não existir "dialout" no host, tenta pegar o GID direto do device (se existir)
+if [[ -z "${DIALOUT_GID}" ]]; then
+  if [[ -e /dev/ttyACM0 ]]; then
+    DIALOUT_GID="$(stat -c '%g' /dev/ttyACM0)"
+  elif compgen -G "/dev/ttyUSB*" >/dev/null; then
+    DIALOUT_GID="$(stat -c '%g' /dev/ttyUSB0 2>/dev/null || true)"
+  fi
+fi
+
+if [[ -z "${DIALOUT_GID}" ]]; then
+  echo "ERROR: não consegui detectar o GID do grupo (dialout) do host."
+  echo "Conecte a placa e confira no host: ls -l /dev/ttyACM* /dev/ttyUSB*"
+  exit 1
+fi
 
 docker run --rm -it \
+  --privileged \
+  -v /dev:/dev \
   --user "$(id -u):$(id -g)" \
+  --group-add "${DIALOUT_GID}" \
   -e HOME=/home/dev \
+  -e CCACHE_DIR=/ccache \
+  -e CCACHE_MAXSIZE=10G \
   -v "${WS}:/work" \
   -v "${HOME}/.cache/zephyr-ccache:/ccache" \
   -v "${HOME}/.cache/pip:/home/dev/.cache/pip" \
   --workdir /work \
-  --device /dev/bus/usb:/dev/bus/usb \
-  --group-add dialout \
-  zephyr-env
+  "${IMAGE}" \
+  bash -lc '
+set -euo pipefail
 
+bootstrap() {
+  echo ">>> First run bootstrap..."
+
+  # west init se ainda não existe workspace
+  if [ ! -d .west ]; then
+    west init -l /work/manifest
+    west update
+    west zephyr-export
+  fi
+
+  python3 -m venv .venv
+  source .venv/bin/activate
+
+  python -m pip install -U pip wheel
+  python -m pip install -U west
+  python -m pip install -r zephyr/scripts/requirements.txt
+
+  echo ">>> Bootstrap done"
+}
+
+mkdir -p /home/dev/.cache/pip
+
+if [ ! -d .venv ]; then
+  bootstrap
+else
+  source .venv/bin/activate
+fi
+
+echo ">>> Zephyr dev env ready"
+echo ">>> id: $(id)"
+echo ">>> serial devices:"
+ls -l /dev/ttyACM* /dev/ttyUSB* 2>/dev/null || echo "  (none)"
+exec bash
+'
