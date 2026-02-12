@@ -24,6 +24,13 @@ if [[ -z "${DIALOUT_GID}" ]]; then
   exit 1
 fi
 
+mkdir -p \
+  "${HOME}/.cache/vscode-server-zephyr" \
+  "${HOME}/.cache/vscode-config-zephyr" \
+  "${HOME}/.cache/vscode-config-zephyr-oss" \
+  "${HOME}/.cache/vscode-config-zephyr-insiders" \
+  "${HOME}/.cache/vscode-cpptools-zephyr"
+
 docker run --rm -it \
   --privileged \
   -v /dev:/dev \
@@ -35,6 +42,11 @@ docker run --rm -it \
   -v "${WS}:/work" \
   -v "${HOME}/.cache/zephyr-ccache:/ccache" \
   -v "${HOME}/.cache/pip:/home/dev/.cache/pip" \
+  -v "${HOME}/.cache/vscode-server-zephyr:/home/dev/.vscode-server" \
+  -v "${HOME}/.cache/vscode-config-zephyr:/home/dev/.config/Code" \
+  -v "${HOME}/.cache/vscode-config-zephyr-oss:/home/dev/.config/Code - OSS" \
+  -v "${HOME}/.cache/vscode-config-zephyr-insiders:/home/dev/.config/Code - Insiders" \
+  -v "${HOME}/.cache/vscode-cpptools-zephyr:/home/dev/.cache/ms-vscode-cpptools" \
   --workdir /work \
   "${IMAGE}" \
   bash -lc '
@@ -74,3 +86,4 @@ echo ">>> serial devices:"
 ls -l /dev/ttyACM* /dev/ttyUSB* 2>/dev/null || echo "  (none)"
 exec bash
 '
+
