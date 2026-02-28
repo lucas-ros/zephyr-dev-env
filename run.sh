@@ -1,8 +1,35 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
 WS="${1:-$(pwd)}"
-IMAGE="zephyr-env"
+IMAGE="${IMAGE:-zephyr-env}"
+DOCKERFILE="${DOCKERFILE:-Dockerfile.zephyr}"
+DOCKERFILE_PATH="${DOCKERFILE}"
+
+if [[ "${DOCKERFILE_PATH}" != /* ]]; then
+  DOCKERFILE_PATH="${SCRIPT_DIR}/${DOCKERFILE_PATH}"
+fi
+
+need_cmd() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "ERROR: command not found: $1" >&2
+    exit 1
+  fi
+}
+
+need_cmd docker
+
+if ! docker image inspect "${IMAGE}" >/dev/null 2>&1; then
+  echo ">>> Docker image '${IMAGE}' not found locally; building..."
+  docker build \
+    -t "${IMAGE}" \
+    -f "${DOCKERFILE_PATH}" \
+    --build-arg UID="$(id -u)" \
+    --build-arg GID="$(id -g)" \
+    "${SCRIPT_DIR}"
+fi
 
 # Pegue o GID do grupo que dá acesso ao serial no HOST (geralmente dialout)
 DIALOUT_GID="$(
@@ -32,6 +59,7 @@ mkdir -p \
   "${HOME}/.cache/vscode-cpptools-zephyr"
 
 docker run --rm -it \
+  --init \
   --privileged \
   -v /dev:/dev \
   --user "$(id -u):$(id -g)" \
@@ -52,6 +80,12 @@ docker run --rm -it \
   bash -lc '
 set -euo pipefail
 
+# Garantir HOME funcional mesmo que /home/dev não exista na imagem
+if [ ! -d "${HOME}" ]; then
+  export HOME="/tmp/devhome"
+fi
+mkdir -p "${HOME}"
+
 bootstrap() {
   echo ">>> First run bootstrap..."
 
@@ -68,11 +102,12 @@ bootstrap() {
   python -m pip install -U pip wheel
   python -m pip install -U west
   python -m pip install -r zephyr/scripts/requirements.txt
+  west packages pip --install
 
   echo ">>> Bootstrap done"
 }
 
-mkdir -p /home/dev/.cache/pip
+mkdir -p "${HOME}/.cache/pip"
 
 if [ ! -d .venv ]; then
   bootstrap
@@ -83,7 +118,12 @@ fi
 echo ">>> Zephyr dev env ready"
 echo ">>> id: $(id)"
 echo ">>> serial devices:"
-ls -l /dev/ttyACM* /dev/ttyUSB* 2>/dev/null || echo "  (none)"
+shopt -s nullglob
+devs=(/dev/ttyACM* /dev/ttyUSB*)
+if (( ${#devs[@]} )); then
+  ls -l "${devs[@]}" 2>/dev/null || true
+else
+  echo "  (none)"
+fi
 exec bash
 '
-
